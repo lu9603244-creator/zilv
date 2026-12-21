@@ -801,7 +801,11 @@ function eveMissing(date){
 }
 function eveOnceDone(date){ try{ return localStorage.getItem(EVE_KEY) === date; }catch(e){ return false; } }
 function eveMark(date){ try{ localStorage.setItem(EVE_KEY, date); }catch(e){} }
-function eveIsEvening(){ var h = new Date().getHours(); return (h >= 18 || h < 3); }
+/* 晚间提醒的时间窗：21:30 之后，到次日 03:00 之前 */
+function eveIsEvening(){
+  var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+  return (m >= 1290 || m < 180);
+}
 function eveClose(){
   var m = document.getElementById('eveMask');
   if(!m) return;
@@ -1182,6 +1186,7 @@ function viewToday(){
     h += '<button class="btn sm ghost" data-act="items-reset" style="width:100%;margin-top:8px">恢复默认打卡项</button>';
   }
   h += '<button class="btn sm ghost" data-act="nudge-now" style="width:100%;margin-top:10px;font-size:12.5px">🌙 看看今晚还差什么</button>';
+  h += '<div class="tip" style="margin-top:8px">晚间提醒：每天 <b style="color:#e9edf4">21:30</b> 之后打开 App 会自动弹一次（凌晨 3 点前）。全做完了不会弹。</div>';
   h += '</div>';
 
   /* 运行模式 + 装到桌面 */
@@ -1528,7 +1533,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v3 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v4 · 2026-12-22</div></div>';
 
   return h;
 }
