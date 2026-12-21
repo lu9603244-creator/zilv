@@ -511,6 +511,27 @@ input[type=date]:focus,input[type=time]:focus{border-color:#3f4a5c}
 .modal .ms{font-size:13px;color:var(--dim);margin-top:8px;line-height:1.55}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b313c;color:var(--txt);font-size:13.5px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);z-index:60;max-width:82vw;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,.4);transition:opacity .4s,transform .4s}
 .toast.out{opacity:0;transform:translate(-50%,8px)}
+
+/* ---- 晚间提醒（底部抽屉） ---- */
+#eveMask{position:fixed;inset:0;z-index:70;background:rgba(6,8,11,.66);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s ease}
+#eveMask.out{opacity:0;transition:opacity .22s}
+.eve{width:100%;max-width:520px;background:linear-gradient(180deg,#1b2029,#141920);border:1px solid #2a313c;border-bottom:0;
+  border-radius:22px 22px 0 0;padding:18px 18px calc(16px + env(safe-area-inset-bottom));animation:up .26s cubic-bezier(.22,.9,.3,1)}
+@keyframes up{from{transform:translateY(60px);opacity:.4}to{transform:translateY(0);opacity:1}}
+.eve .eh{display:flex;align-items:flex-start;gap:10px}
+.eve .eh .em{font-size:19px;line-height:1}
+.eve h3{margin:0;font-size:16.5px;font-weight:600;color:var(--txt);letter-spacing:.3px}
+.eve .es{font-size:12.5px;color:var(--dim);margin-top:7px;line-height:1.65}
+.eve .elist{margin-top:12px;max-height:36vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.eve .erow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid rgba(255,255,255,.055)}
+.eve .erow:first-child{border-top:0}
+.eve .erow .ei{width:22px;text-align:center;font-size:15px}
+.eve .erow .en{flex:1;font-size:14px;color:var(--txt)}
+.eve .erow .en i{display:block;font-style:normal;font-size:11.5px;color:var(--dim2);margin-top:2px}
+.eve .erow .ep{font-size:12.5px;color:#f2c46b;white-space:nowrap}
+.eve .erow.w .ep{color:#6fa8f5}
+.eve .ebar{display:flex;gap:8px;margin-top:14px}
+.eve .ebar .btn{flex:1}
 </style>
 </head>
 <body>
@@ -766,6 +787,81 @@ function showConfirm(title, sub, okText, cb){
     } else if(e.target === mask){
       if(mask.parentNode) mask.parentNode.removeChild(mask);
     }
+  });
+}
+
+/* =========================================================
+   晚间提醒：今天还没做的事（底部抽屉）
+   ========================================================= */
+var EVE_KEY = 'zilv_nudge';
+function eveMissing(date){
+  var d = S.days[date], it = (d && d.items) || {}, out = [];
+  items().forEach(function(i){ if(!it[i.id]) out.push(i); });
+  return out;
+}
+function eveOnceDone(date){ try{ return localStorage.getItem(EVE_KEY) === date; }catch(e){ return false; } }
+function eveMark(date){ try{ localStorage.setItem(EVE_KEY, date); }catch(e){} }
+function eveIsEvening(){ var h = new Date().getHours(); return (h >= 18 || h < 3); }
+function eveClose(){
+  var m = document.getElementById('eveMask');
+  if(!m) return;
+  m.classList.add('out');
+  setTimeout(function(){ try{ m.remove(); }catch(e){} }, 230);
+}
+function eveNudge(force){
+  var t = today();
+  if(document.getElementById('eveMask')) return;
+  if(!force){
+    if(eveOnceDone(t)) return;
+    if(!eveIsEvening()) return;
+  }
+  var miss = eveMissing(t), cups = waterCups(t);
+  if(!miss.length && cups >= 8){ eveMark(t); if(force) toast('今天全做完了，满分'); return; }
+
+  var floorMiss = miss.filter(function(i){ return i.tier === 'floor'; });
+  var remain = dayMax() - dayPts(t);
+  var sub = floorMiss.length
+    ? '保底线还差：' + floorMiss.map(function(i){ return i.name; }).join('、') + '。勾上任意几件，今天就不算断线。'
+    : '保底线已经守住，今天不算断线。剩下 ' + remain + ' 分是加分项，能做一件就赚一件。';
+
+  var rows = '';
+  miss.forEach(function(i){
+    rows += '<div class="erow"><div class="ei">' + (i.icon || '·') + '</div>'
+          + '<div class="en">' + esc(i.name) + (i.desc ? '<i>' + esc(i.desc) + '</i>' : '') + '</div>'
+          + '<div class="ep">+' + (+i.pts || 0) + '</div></div>';
+  });
+  if(cups < 8){
+    rows += '<div class="erow w"><div class="ei">💧</div>'
+          + '<div class="en">喝水 ' + cups + '/8 杯<i>还差 ' + (8 - cups) + ' 杯，满 8 杯算 2 分</i></div>'
+          + '<div class="ep"></div></div>';
+  }
+
+  var n = miss.length + (cups < 8 ? 1 : 0);
+  var mask = document.createElement('div');
+  mask.id = 'eveMask';
+  mask.innerHTML = '<div class="eve">'
+    + '<div class="eh"><div class="em">🌙</div><div>'
+    +   '<h3>今天还差 ' + n + ' 件事</h3>'
+    +   '<div class="es">' + esc(sub) + '</div>'
+    + '</div></div>'
+    + '<div class="elist">' + rows + '</div>'
+    + '<div class="ebar">'
+    +   '<button class="btn ghost sm" data-e="1">今天先这样</button>'
+    +   '<button class="btn pri sm" data-e="2">去勾选</button>'
+    + '</div></div>';
+  document.body.appendChild(mask);
+  eveMark(t);
+  mask.addEventListener('click', function(e){
+    var b = e.target.closest('[data-e]');
+    if(b){
+      var v = b.dataset.e;
+      eveClose();
+      if(v === '2'){
+        try{ currentTab = 'today'; location.hash = '#today'; render(); window.scrollTo(0, 0); }catch(err){}
+      }
+      return;
+    }
+    if(e.target === mask) eveClose();
   });
 }
 
@@ -1085,6 +1181,7 @@ function viewToday(){
     h += '<div class="tip" style="margin-top:10px">每天的满分现在是 <b style="color:#e9edf4">'+dayMax()+' 分</b>，保底线 <b style="color:#e9edf4">'+floorPts()+' 分</b>。水那 8 杯固定占 2 分。</div>';
     h += '<button class="btn sm ghost" data-act="items-reset" style="width:100%;margin-top:8px">恢复默认打卡项</button>';
   }
+  h += '<button class="btn sm ghost" data-act="nudge-now" style="width:100%;margin-top:10px;font-size:12.5px">🌙 看看今晚还差什么</button>';
   h += '</div>';
 
   /* 运行模式 + 装到桌面 */
@@ -1421,7 +1518,17 @@ function viewPoints(){
      + '<button class="btn sm ghost" data-act="bk-export-lite" style="flex:1">只导记录</button></div>'
      + '<div class="row" style="gap:8px;margin-top:8px">'
      + '<button class="btn sm ghost" data-act="bk-import" style="flex:1">从备份文件导入</button></div>'
-     + '<div class="tip">备份会存到手机「下载」文件夹，换机或清缓存前导一次。照片多时文件会比较大，导入会用备份<b style="color:#e9edf4">整份覆盖</b>当前数据。</div></div>';
+     + '<div class="tip">备份会存到手机「下载」文件夹，换机或清缓存前导一次。照片多时文件会比较大，导入会用备份<b style="color:#e9edf4">整份覆盖</b>当前数据。</div>'
+     + '<div class="row" style="margin-top:10px">'
+     + '<button class="btn sm ghost" data-act="up-toggle" style="flex:1;font-size:12.5px">'
+     + (ui.upOpen ? '收起「怎么更新」' : '怎么更新到新版本') + '</button></div>'
+     + (ui.upOpen ? '<div class="tip" style="margin-top:10px;line-height:1.9">'
+        + '<b style="color:#e9edf4">每次更新就三件事：</b><br>'
+        + '① 收到新的 <b>index.html</b>，存到手机<br>'
+        + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
+        + '③ 等 1 分钟，回到这里下拉刷新<br>'
+        + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v3 · 2026-12-22</div></div>';
 
   return h;
 }
@@ -2100,6 +2207,7 @@ app.addEventListener('click', function(e){
   if(act === 'carry-clear'){ delete S.carry[today()]; save(); render(); return; }
 
   if(act === 'items-edit'){ ui.itemsEdit = !ui.itemsEdit; render(); return; }
+  if(act === 'nudge-now'){ eveNudge(true); return; }
   if(act === 'item-add'){
     var nw = { id:'c'+Date.now().toString(36)+Math.floor(Math.random()*99), name:'新打卡项', pts:1, tier:el.dataset.tier, icon:'⭐', desc:'' };
     items().push(nw); save(); render();
@@ -2151,6 +2259,7 @@ app.addEventListener('click', function(e){
   }
 
   /* ---- 数据备份 ---- */
+  if(act === 'up-toggle'){ ui.upOpen = !ui.upOpen; render(); return; }
   if(act === 'bk-export'){ bkExport(true); return; }
   if(act === 'bk-export-lite'){ bkExport(false); return; }
   if(act === 'bk-import'){ bkPick(); return; }
@@ -2930,6 +3039,10 @@ window.addEventListener('appinstalled', function(){ _installEvt = null; });
   if(typeof loadPhotos === 'function'){
     loadPhotos(function(){ if(currentTab === 'journal') render(); });
   }
+  setTimeout(function(){ try{ eveNudge(false); }catch(e){} }, 900);
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible'){ try{ eveNudge(false); }catch(e){} }
+  });
 })();
 window.addEventListener('hashchange', function(){
   var hash = (location.hash || '').replace('#','');
