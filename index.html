@@ -416,6 +416,14 @@ input[type=date]:focus,input[type=time]:focus{border-color:#3f4a5c}
 
 /* ---- 跨天计划：日历色带 ---- */
 .cd .sp{position:absolute;left:3px;right:3px;top:3px;height:3px;border-radius:2px;opacity:.95}
+.cal-g.cal-rows{display:block}
+.wkrow{position:relative;margin-bottom:3px}
+.wkcells{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.wklane{position:relative;margin-top:3px}
+.band{position:absolute;height:13px;line-height:13px;border-radius:4px;font-size:9.5px;font-weight:600;
+  color:#101a15;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-sizing:border-box;
+  box-shadow:0 1px 0 rgba(0,0,0,.25);cursor:pointer}
+.cd{height:38px}
 .cd.inrng{background:rgba(111,168,245,.09)}
 .cd.inrng.dim{background:rgba(111,168,245,.05)}
 .cd.sel{background:var(--green) !important;color:#0d1a14}
@@ -1791,7 +1799,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v10 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v11 · 2026-12-22</div></div>';
 
   return h;
 }
@@ -2273,25 +2281,61 @@ function viewSchedule(){
      + '<div class="m">'+y+' 年 '+(m+1)+' 月</div>'
      + '<button class="btn sm ghost" data-act="cal-next">下月 ›</button></div>';
   h += '<div class="cal-w">'+['一','二','三','四','五','六','日'].map(function(w){ return '<span>'+w+'</span>'; }).join('')+'</div>';
-  h += '<div class="cal-g" id="calGrid">';
-  cells.forEach(function(d){
-    var dim = (+d.slice(5,7) - 1) !== m;
-    var list = S.events[d] || [];
-    var dots = '';
-    if(list.length){
-      var seen = {}, keys = [];
-      list.forEach(function(e){ var k = e.tag || 'life'; if(!seen[k]){ seen[k] = 1; keys.push(k); } });
-      dots = '<div class="ds">'+keys.slice(0,3).map(function(k){
-        return '<i style="background:'+((TAGS[k]||TAGS.life).c)+'"></i>';
-      }).join('')+'</div>';
+  h += '<div class="cal-g cal-rows" id="calGrid">';
+  var wkRows = [];
+  for(var wi = 0; wi < cells.length; wi += 7) wkRows.push(cells.slice(wi, wi + 7));
+  wkRows.forEach(function(wk){
+    var bands = [];
+    spanList().forEach(function(sp){
+      if(sp.end < wk[0] || sp.start > wk[6]) return;
+      var s0 = sp.start > wk[0] ? sp.start : wk[0];
+      var e0 = sp.end < wk[6] ? sp.end : wk[6];
+      var c0 = wk.indexOf(s0), c1 = wk.indexOf(e0);
+      if(c0 < 0 || c1 < 0) return;
+      bands.push({ sp: sp, c0: c0, c1: c1 });
+    });
+    bands.sort(function(a, b){ return (b.c1 - b.c0) - (a.c1 - a.c0); });
+    var lanes = [];
+    bands.forEach(function(b){
+      var placed = false;
+      for(var li = 0; li < lanes.length; li++){
+        var clash = lanes[li].some(function(x){ return !(b.c1 < x.c0 || b.c0 > x.c1); });
+        if(!clash){ lanes[li].push(b); b.lane = li; placed = true; break; }
+      }
+      if(!placed){ lanes.push([b]); b.lane = lanes.length - 1; }
+    });
+
+    h += '<div class="wkrow"><div class="wkcells">';
+    wk.forEach(function(d){
+      var dim = (+d.slice(5,7) - 1) !== m;
+      var list = S.events[d] || [];
+      var dots = '';
+      if(list.length){
+        var seen = {}, keys = [];
+        list.forEach(function(e){ var k = e.tag || 'life'; if(!seen[k]){ seen[k] = 1; keys.push(k); } });
+        dots = '<div class="ds">'+keys.slice(0,3).map(function(k){
+          return '<i style="background:'+((TAGS[k]||TAGS.life).c)+'"></i>';
+        }).join('')+'</div>';
+      }
+      var sp = (typeof anySpanOn === 'function') ? anySpanOn(d) : null;
+      var tint = (sp && d !== planDate)
+        ? ' style="background:'+hexA((TAGS[sp.tag]||TAGS.life).c, dim ? 0.06 : 0.13)+'"'
+        : '';
+      h += '<div class="cd '+(dim?'dim':'')+' '+(d===t?'today':'')+' '+(d===planDate?'sel':'')+(sp?' inrng':'')+((ui.rangeStart===d)?' rng rs':'')+'" data-act="cal-pick" data-d="'+d+'"'+tint+'>'
+         + '<span>'+parseD(d).getDate()+'</span>'+dots+'</div>';
+    });
+    h += '</div>';
+    if(bands.length){
+      h += '<div class="wklane" style="height:'+(lanes.length * 15)+'px">';
+      bands.forEach(function(b){
+        var tg = TAGS[b.sp.tag] || TAGS.life;
+        var left = (b.c0 / 7 * 100).toFixed(4);
+        var width = ((b.c1 - b.c0 + 1) / 7 * 100).toFixed(4);
+        h += '<div class="band" data-act="span-open" data-id="'+esc(b.sp.id)+'" style="left:calc('+left+'% + 1px);width:calc('+width+'% - 2px);top:'+(b.lane*15)+'px;background:'+tg.c+'">'+esc(b.sp.title)+'</div>';
+      });
+      h += '</div>';
     }
-    var sp = anySpanOn(d);
-    var bar = sp ? '<div class="sp" style="background:'+((TAGS[sp.tag]||TAGS.life).c)+'"></div>' : '';
-    var tint = (sp && d !== planDate)
-      ? ' style="background:'+hexA((TAGS[sp.tag]||TAGS.life).c, dim ? 0.06 : 0.13)+'"'
-      : '';
-    h += '<div class="cd '+(dim?'dim':'')+' '+(d===t?'today':'')+' '+(d===planDate?'sel':'')+(sp?' inrng':'')+((ui.rangeStart===d)?' rng rs':'')+'" data-act="cal-pick" data-d="'+d+'"'+tint+'>'
-       + bar + '<span>'+parseD(d).getDate()+'</span>'+dots+'</div>';
+    h += '</div>';
   });
   h += '</div>';
   if(ui.rangeStart){
