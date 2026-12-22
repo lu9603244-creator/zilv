@@ -377,7 +377,7 @@ input[type=date]:focus,input[type=time]:focus{border-color:#3f4a5c}
 .cal-w{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:4px}
 .cal-w span{text-align:center;font-size:10.5px;color:var(--dim2)}
 .cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-.cd{position:relative;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:11px;font-size:13.5px;color:var(--txt);cursor:pointer;user-select:none}
+.cd{position:relative;height:44px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:11px;font-size:13.5px;color:var(--txt);cursor:pointer;user-select:none}
 .cd.dim{color:#3a4150}
 .cd.today{background:#1c2a23;color:var(--green);font-weight:700}
 .cd.sel{background:var(--green);color:#0d1a14;font-weight:700}
@@ -594,6 +594,12 @@ input[type=date]:focus,input[type=time]:focus{border-color:#3f4a5c}
 .yrbanner .t1{font-size:15px;font-weight:600;color:#fff;letter-spacing:.5px}
 .yrbanner .t2{font-size:11.5px;color:#9fb3a8;margin-top:5px;line-height:1.5}
 .yrbanner .go{font-size:12px;color:#0f1115;background:#7ee2b0;border-radius:99px;padding:8px 13px;font-weight:600;flex:0 0 auto}
+.sheetwrap{position:fixed;inset:0;z-index:1100;display:flex;align-items:flex-end;justify-content:center}
+.sheetbg{position:absolute;inset:0;background:rgba(6,8,11,.66);backdrop-filter:blur(2px)}
+.sheetcard{position:relative;width:100%;max-width:540px;background:var(--card);border:1px solid var(--line);border-radius:20px 20px 0 0;
+  padding:16px 15px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto;
+  box-shadow:0 -14px 44px rgba(0,0,0,.7);animation:sheetup .26s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetup{from{transform:translateY(26px);opacity:.6}to{transform:none;opacity:1}}
 </style>
 </head>
 <body>
@@ -825,7 +831,7 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ re
 function r1(n){ return Math.round(n*10)/10; }
 
 /* ---------- 界面临时状态 ---------- */
-var ui = { interruptOpen:false, interruptText:'', planForm:null, spanForm:null, rangeStart:null, itemsEdit:false, redeemEdit:false, logText:'', upOpen:false, wkfEdit:false, ycEdit:false, doneOpen:false };
+var ui = { interruptOpen:false, interruptText:'', planForm:null, spanForm:null, rangeStart:null, itemsEdit:false, redeemEdit:false, logText:'', upOpen:false, wkfEdit:false, ycEdit:false, doneOpen:false, dayPicked:false };
 
 function toast(msg){
   var el = document.createElement('div');
@@ -1799,7 +1805,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v11 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v12 · 2026-12-22</div></div>';
 
   return h;
 }
@@ -2342,7 +2348,7 @@ function viewSchedule(){
     h += '<div class="calhint" style="color:var(--green)">起点 <b>'+ui.rangeStart.slice(5).replace('-','.')+'</b> · 再点一天作为终点（点同一天＝只排这一天）'
        + ' <button class="iconbtn" data-act="range-cancel" style="margin-left:6px">取消</button></div>';
   } else {
-    h += '<div class="calhint">长按某天，<b>拖到另一天</b>（或松手后再点终点），就能给这一段连续日期做规划</div>';
+    h += '<div class="calhint">长按某天<b>拖到另一天</b>，松手就弹「规划这一段」<br>不想拖也行：长按松手，再点结束那天</div>';
   }
   h += '</div>';
 
@@ -2391,7 +2397,7 @@ function viewSchedule(){
   if(ui.spanForm){
     var sf = ui.spanForm;
     var days = spanTotal(sf);
-    h += '<div class="card" style="border-color:#3f5a4c">'
+    h += '<div class="sheetwrap"><div class="sheetbg" data-act="sf-cancel"></div><div class="sheetcard">'
        + '<div class="sec-t"><span>'+(sf.mode==='edit'?'编辑跨天计划':'规划这一段')+'</span><b>共 '+days+' 天</b></div>'
        + '<input type="text" data-bind="sf-title" placeholder="这一段要做什么，例如「去上海出差」" value="'+esc(sf.title)+'" style="margin-bottom:9px">'
        + '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">'
@@ -2418,13 +2424,23 @@ function viewSchedule(){
        +   (sf.mode==='edit' ? '<button class="btn sm ghost" data-act="sf-del" data-id="'+sf.id+'" style="color:var(--red);margin-right:auto">删除这段</button>' : '')
        +   '<button class="btn sm ghost" data-act="sf-cancel">取消</button>'
        +   '<button class="btn sm pri" data-act="sf-save">保存</button></div>'
-       + '</div>';
+       + '</div></div></div>';
   }
 
-  /* ---- 时间线 ---- */
+  /* ---- 时间线（只有主动点过某天，才出来） ---- */
+  if(!ui.dayPicked){
+    h += '<div class="card" style="text-align:center;padding:26px 16px">'
+       + '<div style="font-size:13.5px;color:var(--dim);line-height:2">点日历上的某一天<br>那一天的待办和安排才会显示在这里</div>'
+       + '<div class="row" style="gap:8px;justify-content:center;margin-top:16px">'
+       + '<button class="btn sm pri" data-act="pick-today">看今天</button>'
+       + '<button class="btn sm ghost" data-act="span-new">规划一段</button></div></div>';
+    if(ui.planForm) h += '';
+    return h;
+  }
   var mySpans = spansOn(planDate);
-  h += '<div class="card"><div class="sec-t"><span>'+ (planDate === t ? '今天' : (parseD(planDate).getMonth()+1)+'月'+parseD(planDate).getDate()+'日') +'的时间线</span>'
-     + '<b>'+(evs.length + mySpans.length)+' 项 · 从早到晚</b></div>';
+  h += '<div class="card"><div class="sec-t"><span>'+ (planDate === t ? '今天' : (parseD(planDate).getMonth()+1)+'月'+parseD(planDate).getDate()+'日') +'的安排</span>'
+     + '<span style="display:flex;gap:8px;align-items:center"><b>'+(evs.length + mySpans.length)+' 项</b>'
+     + '<button class="btn sm ghost" style="padding:3px 8px;font-size:11px" data-act="day-unpick">收起</button></span></div>';
 
   if(mySpans.length){
     mySpans.forEach(function(s){
@@ -2746,9 +2762,11 @@ app.addEventListener('click', function(e){
       if(pk === ui.rangeStart){ openSpanForm(pk, pk); return; }
       openSpanForm(ui.rangeStart, pk); return;
     }
-    planDate = pk; ui.planForm = null; ui.spanForm = null; render(); return;
+    planDate = pk; ui.planForm = null; ui.spanForm = null; ui.dayPicked = true; render(); return;
   }
   if(act === 'range-cancel'){ ui.rangeStart = null; render(); return; }
+  if(act === 'day-unpick'){ ui.dayPicked = false; ui.planForm = null; ui.rangeStart = null; render(); return; }
+  if(act === 'pick-today'){ planDate = today(); ui.dayPicked = true; render(); return; }
 
   /* ---- 跨天计划 ---- */
   if(act === 'span-new'){
@@ -3014,14 +3032,29 @@ app.addEventListener('change', function(e){
 
 
 /* =========================================================
-   日历：长按拖拽 / 长按后点终点，选一段连续日期
+   日历：长按拖拽选一段日期（touch-action:none + pointer 事件）
    ========================================================= */
-var LP = null, LP_DELAY = 400, _lpDone = 0;
+var LP = null, LP_DELAY = 380, _lpDone = 0;
 
 function cdAt(x, y){
   var el = null;
   try{ el = document.elementFromPoint(x, y); }catch(e){ return null; }
   if(!el || !el.closest) return null;
+  if(el.closest('.wklane') || el.closest('.band')){
+    var lane = el.closest('.wklane');
+    /* 落在色带行上时，按水平位置换算成同列的日期 */
+    var grid0 = document.getElementById('calGrid');
+    if(lane && grid0){
+      var row = lane.parentNode;
+      var cells0 = row.querySelectorAll('.cd');
+      if(cells0.length === 7){
+        var rect = lane.getBoundingClientRect();
+        var col = Math.floor((x - rect.left) / (rect.width / 7));
+        col = Math.max(0, Math.min(6, col));
+        return cells0[col];
+      }
+    }
+  }
   var cd = el.closest('.cd');
   if(!cd || !cd.dataset || !cd.dataset.d) return null;
   var grid = document.getElementById('calGrid');
@@ -3051,56 +3084,108 @@ function openSpanForm(a, b){
   ui.rangeStart = null;
   ui.spanForm = { mode:'add', id:'', start:rng[0], end:rng[1], tag:'work', title:'', t:'', note:'' };
   ui.planForm = null;
+  ui.dayPicked = true;
   planDate = rng[0];
   render();
-  setTimeout(function(){ var f = document.querySelector('[data-bind="sf-title"]'); if(f) f.focus(); }, 140);
+  setTimeout(function(){ var f = document.querySelector('[data-bind="sf-title"]'); if(f) f.focus(); }, 160);
 }
 
-app.addEventListener('pointerdown', function(e){
-  if(currentTab !== 'schedule' || e.button > 0) return;
-  var cd = cdAt(e.clientX, e.clientY);
-  if(!cd) return;
-  LP = { x:e.clientX, y:e.clientY, anchor:cd.dataset.d, cur:cd.dataset.d, active:false, timer:null };
-  LP.timer = setTimeout(function(){
-    if(!LP) return;
-    LP.active = true;
-    try{ if(navigator.vibrate) navigator.vibrate(14); }catch(_e){}
-    paintRange(LP.anchor, LP.cur);
-    toast('往另一天拖，或松手后再点终点');
-  }, LP_DELAY);
-});
+(function(){
+  var G = null;
 
-app.addEventListener('pointermove', function(e){
-  if(!LP) return;
-  if(!LP.active){
-    if(Math.abs(e.clientX - LP.x) > 14 || Math.abs(e.clientY - LP.y) > 14){
-      clearTimeout(LP.timer); LP = null;
-    }
-    return;
+  function begin(x, y, cd){
+    G = { anchor:cd.dataset.d, cur:cd.dataset.d, x0:x, y0:y, active:false, timer:null };
+    G.timer = setTimeout(function(){
+      if(!G) return;
+      G.active = true;
+      try{ if(navigator.vibrate) navigator.vibrate(16); }catch(_e){}
+      paintRange(G.anchor, G.cur);
+      toast('拖到结束那天，松手出弹窗');
+    }, LP_DELAY);
   }
-  if(e.cancelable) e.preventDefault();
-  var cd = cdAt(e.clientX, e.clientY);
-  if(cd && cd.dataset.d !== LP.cur){ LP.cur = cd.dataset.d; paintRange(LP.anchor, LP.cur); }
-}, { passive:false });
+  function moveTo(x, y){
+    var cd = cdAt(x, y);
+    if(cd && cd.dataset.d && cd.dataset.d !== G.cur){
+      G.cur = cd.dataset.d;
+      paintRange(G.anchor, G.cur);
+    }
+  }
+  function finish(){
+    if(!G) return;
+    var st = G; G = null;
+    if(st.timer){ clearTimeout(st.timer); st.timer = null; }
+    if(!st.active) return;
+    _lpDone = Date.now();
+    clearPaint();
+    if(st.cur !== st.anchor){ openSpanForm(st.anchor, st.cur); }
+    else {
+      ui.rangeStart = st.anchor; ui.dayPicked = true; render();
+      toast('已选起点 · 再点结束那天就弹窗');
+    }
+  }
 
-app.addEventListener('pointerup', function(e){
-  if(!LP) return;
-  var st = LP; LP = null;
-  if(st.timer) clearTimeout(st.timer);
-  if(!st.active) return;
-  _lpDone = Date.now();
-  var cd = cdAt(e.clientX, e.clientY);
-  var end = (cd && cd.dataset.d) ? cd.dataset.d : st.cur;
-  clearPaint();
-  if(end !== st.anchor){ openSpanForm(st.anchor, end); return; }
-  /* 只是长按了一天：先记下起点，等用户点终点 */
-  ui.rangeStart = st.anchor;
-  render();
-});
+  /* 手指：长按后拖，preventDefault 阻止页面跟着滚 */
+  app.addEventListener('touchstart', function(e){
+    if(currentTab !== 'schedule') return;
+    if(e.touches.length > 1) return;
+    if(!e.target.closest) return;
+    var cd = e.target.closest('.cd');
+    if(!cd || !cd.dataset.d) return;
+    var grid = document.getElementById('calGrid');
+    if(!grid || !grid.contains(cd)) return;
+    begin(e.touches[0].clientX, e.touches[0].clientY, cd);
+  }, { passive:true });
 
-app.addEventListener('pointercancel', function(){
-  if(LP){ if(LP.timer) clearTimeout(LP.timer); LP = null; clearPaint(); }
-});
+  document.addEventListener('touchmove', function(e){
+    if(!G) return;
+    var t = e.touches[0];
+    if(!G.active){
+      if(Math.abs(t.clientX - G.x0) > 8 || Math.abs(t.clientY - G.y0) > 8){
+        if(G.timer) clearTimeout(G.timer);
+        G = null;   /* 手指先动了 → 这是滚动，交还给浏览器 */
+      }
+      return;
+    }
+    if(e.cancelable) e.preventDefault();
+    moveTo(t.clientX, t.clientY);
+  }, { passive:false });
+
+  document.addEventListener('touchend', function(){ finish(); }, { passive:true });
+  document.addEventListener('touchcancel', function(){
+    if(G){ if(G.timer) clearTimeout(G.timer); G = null; clearPaint(); }
+  }, { passive:true });
+
+  /* 鼠标（电脑上预览用） */
+  app.addEventListener('pointerdown', function(e){
+    if(currentTab !== 'schedule') return;
+    if(e.pointerType && e.pointerType !== 'mouse') return;
+    if(e.button && e.button > 0) return;
+    if(!e.target.closest) return;
+    var cd = e.target.closest('.cd');
+    if(!cd || !cd.dataset.d) return;
+    var grid = document.getElementById('calGrid');
+    if(!grid || !grid.contains(cd)) return;
+    begin(e.clientX, e.clientY, cd);
+  }, { passive:true });
+
+  document.addEventListener('pointermove', function(e){
+    if(!G || (e.pointerType && e.pointerType !== 'mouse')) return;
+    if(!G.active){
+      if(Math.abs(e.clientX - G.x0) > 8 || Math.abs(e.clientY - G.y0) > 8){
+        if(G.timer) clearTimeout(G.timer);
+        G = null;
+      }
+      return;
+    }
+    if(e.cancelable) e.preventDefault();
+    moveTo(e.clientX, e.clientY);
+  }, { passive:false });
+
+  document.addEventListener('pointerup', function(e){
+    if(!G || (e.pointerType && e.pointerType !== 'mouse')) return;
+    finish();
+  }, { passive:true });
+})();
 
 /* =========================================================
    手账照片：压缩后存进 IndexedDB（不受 localStorage 5MB 限制）
