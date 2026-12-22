@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
-<title>自律系统 · 一年</title>
+<title>自律 · 2026–2027</title>
 <script>
 /* 线上地址形如 /app/app_xxx（无结尾斜杠），相对路径会解析到上一级目录导致 404。
    这里在解析后续标签前插入 <base>，把资源根修正为 /app/app_xxx/ */
@@ -739,7 +739,7 @@ function graceUsed(monday){
 }
 function weekStats(monday){
   var ds = weekDays(monday);
-  var o = { mins:0, pass:0, train:0, pts:0, days:ds, wake:0, sleep:0, water8:0, waterSum:0, tracked:0, bed:0 };
+  var o = { mins:0, pass:0, train:0, pts:0, days:ds, wake:0, sleep:0, water8:0, waterSum:0, tracked:0, bed:0, read:0, acct:0, med:0 };
   ds.forEach(function(d){
     var dd = S.days[d];
     o.mins += learnMin(d);
@@ -749,6 +749,9 @@ function weekStats(monday){
     if(waterCups(d) >= 8) o.water8++;
     if(got(d,'wake')) o.wake++;
     if(got(d,'sleep')) o.sleep++;
+    if(got(d,'read')) o.read++;
+    if(got(d,'acct')) o.acct++;
+    if(got(d,'med')) o.med++;
     if(dd && dd.items && dd.items.train) o.train++;
     if(dd && (dd.water>0 || Object.keys(dd.items||{}).some(function(k){return dd.items[k];}))) o.tracked++;
   });
@@ -760,7 +763,7 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ re
 function r1(n){ return Math.round(n*10)/10; }
 
 /* ---------- 界面临时状态 ---------- */
-var ui = { interruptOpen:false, interruptText:'', planForm:null, spanForm:null, rangeStart:null, itemsEdit:false, redeemEdit:false, logText:'' };
+var ui = { interruptOpen:false, interruptText:'', planForm:null, spanForm:null, rangeStart:null, itemsEdit:false, redeemEdit:false, logText:'', upOpen:false, wkfEdit:false, ycEdit:false };
 
 function toast(msg){
   var el = document.createElement('div');
@@ -978,6 +981,90 @@ function dayReview(date){
 /* =========================================================
    自动生成：周总结 / 周复盘
    ========================================================= */
+/* =========================================================
+   名字：跟着这一年的年份走（不是写死的「一年」）
+   ========================================================= */
+function cycleYears(){
+  var y1 = String(S.start || today()).slice(0, 4);
+  var y2 = addDays(S.start || today(), 364).slice(0, 4);
+  return y1 === y2 ? y1 : y1 + '–' + y2;
+}
+function brandName(){ return '自律 · ' + cycleYears(); }
+function applyBrand(){
+  try{ document.title = brandName(); }catch(e){}
+  try{
+    var b = document.querySelector('#fsGate .fg b');
+    if(b) b.textContent = brandName();
+  }catch(e){}
+}
+
+/* =========================================================
+   周总结 / 年度 指标卡：可自行增删
+   ========================================================= */
+var WEEK_METRIC_POOL = [
+  { id:'pts',   name:'本周分数' },
+  { id:'learn', name:'学习分钟' },
+  { id:'pass',  name:'达标天数' },
+  { id:'water', name:'喝满 8 杯天数' },
+  { id:'train', name:'训练次数' },
+  { id:'wake',  name:'按时起床天数' },
+  { id:'sleep', name:'按时睡觉天数' },
+  { id:'read',  name:'阅读天数' },
+  { id:'acct',  name:'记账天数' },
+  { id:'med',   name:'吃药天数' }
+];
+var WEEK_FACTS_DEFAULT = ['pts','learn','pass','water','train'];
+
+var YEAR_CARD_POOL = [
+  { id:'learnH', name:'累计学习' },
+  { id:'passD',  name:'达标天数' },
+  { id:'trainN', name:'训练次数' },
+  { id:'waterD', name:'喝满 8 杯' },
+  { id:'saved',  name:'存钱' },
+  { id:'bal',    name:'积分余额' },
+  { id:'readD',  name:'阅读天数' },
+  { id:'acctD',  name:'记账天数' },
+  { id:'weeks',  name:'已完成周数' },
+  { id:'streak', name:'最长连续' }
+];
+var YEAR_CARDS_DEFAULT = ['learnH','passD','trainN','waterD','saved','bal'];
+
+function ycardHTML(id, yp, curW, saved, goal){
+  var d = Math.max(1, yp.days);
+  var pct = function(n){ return Math.round(n / d * 100); };
+  if(id === 'learnH') return '<div class="stat"><div class="k">累计学习</div><div class="v">'+r1(yp.mins/60)+' <small>小时</small></div><div class="g">'+yp.mins+' 分钟</div></div>';
+  if(id === 'passD')  return '<div class="stat"><div class="k">达标天数</div><div class="v">'+yp.pass+' <small>天</small></div><div class="g">占已记录的 '+pct(yp.pass)+'%</div></div>';
+  if(id === 'trainN') return '<div class="stat"><div class="k">训练次数</div><div class="v">'+yp.train+' <small>次</small></div><div class="g">目标 2 次/周</div></div>';
+  if(id === 'waterD') return '<div class="stat"><div class="k">喝满 8 杯</div><div class="v">'+yp.water8+' <small>天</small></div><div class="g">占 '+pct(yp.water8)+'%</div></div>';
+  if(id === 'saved')  return '<div class="stat"><div class="k">存钱</div><div class="v">'+saved+' <small>/ '+goal+'</small></div><div class="pbar"><i style="width:'+Math.min(100,Math.round(saved/Math.max(1,goal)*100))+'%"></i></div></div>';
+  if(id === 'bal')    return '<div class="stat"><div class="k">积分余额</div><div class="v">'+balance()+'</div><div class="g">累计赚得 '+totalEarned()+'</div></div>';
+  if(id === 'readD')  return '<div class="stat"><div class="k">阅读天数</div><div class="v">'+yp.read+' <small>天</small></div><div class="g">占 '+pct(yp.read)+'%</div></div>';
+  if(id === 'acctD')  return '<div class="stat"><div class="k">记账天数</div><div class="v">'+yp.acct+' <small>天</small></div><div class="g">占 '+pct(yp.acct)+'%</div></div>';
+  if(id === 'weeks')  return '<div class="stat"><div class="k">进行到</div><div class="v">第 '+curW+' <small>周</small></div><div class="g">共 52 周</div></div>';
+  if(id === 'streak') return '<div class="stat"><div class="k">当前连续</div><div class="v">'+streak()+' <small>天</small></div><div class="g">没断线的天数</div></div>';
+  return '';
+}
+
+function weekFactsSel(){
+  var s = S.settings;
+  if(!s.weekFacts || !s.weekFacts.length) s.weekFacts = WEEK_FACTS_DEFAULT.slice();
+  return s.weekFacts;
+}
+function yearCardsSel(){
+  var s = S.settings;
+  if(!s.yearCards || !s.yearCards.length) s.yearCards = YEAR_CARDS_DEFAULT.slice();
+  return s.yearCards;
+}
+function toggleIn(arr, id){
+  var i = arr.indexOf(id);
+  if(i >= 0) arr.splice(i,1); else arr.push(id);
+  /* 保持池子的固定顺序，避免每次勾选顺序乱跳 */
+  var pool = arr === weekFactsSel() ? WEEK_METRIC_POOL : YEAR_CARD_POOL;
+  var order = {};
+  pool.forEach(function(p, idx){ order[p.id] = idx; });
+  arr.sort(function(a,b){ return (order[a]||0)-(order[b]||0); });
+}
+
 function weekReview(monday){
   var ws = weekStats(monday);
   var prev = weekStats(addDays(monday,-7));
@@ -987,12 +1074,20 @@ function weekReview(monday){
   var delta = ws.pts - prev.pts;
   var tracked = ws.tracked || 1;
 
+  var fm = {
+    pts:   '<span class="fact"><b>'+ws.pts+'</b>/'+maxWeek+' 分</span>',
+    learn: '<span class="fact"><b>'+ws.mins+'</b> 分钟学习</span>',
+    pass:  '<span class="fact '+(ws.pass>=s.wFloor?'ok':'bad')+'">达标 <b>'+ws.pass+'</b>/7 天</span>',
+    water: '<span class="fact '+(ws.water8>=4?'ok':'bad')+'">喝满 8 杯 <b>'+ws.water8+'</b> 天</span>',
+    train: '<span class="fact '+(ws.train>=s.wTrain?'ok':'bad')+'">训练 <b>'+ws.train+'</b> 次</span>',
+    wake:  '<span class="fact '+(ws.wake>=5?'ok':'bad')+'">按时起 <b>'+ws.wake+'</b>/7 天</span>',
+    sleep: '<span class="fact '+(ws.sleep>=5?'ok':'bad')+'">按时睡 <b>'+ws.sleep+'</b>/7 天</span>',
+    read:  '<span class="fact"><b>'+ws.read+'</b> 天阅读</span>',
+    acct:  '<span class="fact"><b>'+ws.acct+'</b> 天记账</span>',
+    med:   '<span class="fact"><b>'+ws.med+'</b> 天吃药</span>'
+  };
   var facts = [];
-  facts.push('<span class="fact"><b>'+ws.pts+'</b>/'+maxWeek+' 分</span>');
-  facts.push('<span class="fact"><b>'+ws.mins+'</b> 分钟学习</span>');
-  facts.push('<span class="fact '+(ws.pass>=s.wFloor?'ok':'bad')+'">达标 <b>'+ws.pass+'</b>/7 天</span>');
-  facts.push('<span class="fact '+(ws.water8>=4?'ok':'bad')+'">喝满 8 杯 <b>'+ws.water8+'</b> 天</span>');
-  facts.push('<span class="fact '+(ws.train>=s.wTrain?'ok':'bad')+'">训练 <b>'+ws.train+'</b> 次</span>');
+  weekFactsSel().forEach(function(id){ if(fm[id]) facts.push(fm[id]); });
 
   var ps = [];
 
@@ -1261,6 +1356,25 @@ function viewWeek(){
      + '<div class="line">下周只改一件事：<b>'+esc(rv.advice)+'</b></div>'
      + '</div>';
 
+  /* 总结指标：可增删 */
+  h += '<div class="card"><div class="sec-t"><span>总结指标</span>'
+     + '<button class="btn sm ghost" data-act="wkf-edit">'+(ui.wkfEdit?'收起':'编辑 / 增删')+'</button></div>';
+  if(ui.wkfEdit){
+    var wsel = weekFactsSel();
+    h += '<div class="tip" style="margin:0 0 10px">点一下加进来，再点一下去掉。灰色＝当前不显示。</div>';
+    h += '<div class="factlist" style="gap:8px;margin-bottom:0">';
+    WEEK_METRIC_POOL.forEach(function(p){
+      var on = wsel.indexOf(p.id) >= 0;
+      h += '<button class="fact" data-act="wkf-toggle" data-id="'+p.id+'" style="cursor:pointer;padding:7px 11px;font-size:12.5px;'
+         + 'border-color:'+(on?'#2f8f68':'#2a313c')+';background:'+(on?'rgba(95,211,154,.14)':'transparent')+';'
+         + 'color:'+(on?'#9fe0c0':'#7f8794')+'">'+(on?'✓ ':'＋ ')+p.name+'</button>';
+    });
+    h += '</div>';
+  } else {
+    h += '<div class="tip" style="margin:0">上面「本周总结」那一排就是这里来的，现在显示 <b style="color:#e9edf4">'+weekFactsSel().length+'</b> 项。想加读书天数、记账天数，点「编辑 / 增删」。</div>';
+  }
+  h += '</div>';
+
   /* 数字 */
   h += '<div class="card"><div class="sec-t"><span>五个数字</span><b>'+s.wLearn+' 分钟/周目标</b></div><div class="stats">';
   h += '<div class="stat"><div class="k">学习总分钟</div><div class="v">'+ws.mins+' <small>/ '+s.wLearn+'</small></div><div class="pbar"><i style="width:'+learnPct+'%"></i></div></div>';
@@ -1354,7 +1468,7 @@ function viewYear(){
   if(curW < 1) curW = 1;
 
   /* 年度累计 */
-  var yp = { mins:0, pass:0, train:0, water8:0, days:0, pts:0, max:0 };
+  var yp = { mins:0, pass:0, train:0, water8:0, days:0, pts:0, max:0, read:0, acct:0 };
   var cur = S.start;
   var guard = 0;
   while(cur <= t && guard < 400){
@@ -1364,6 +1478,8 @@ function viewYear(){
     yp.mins += learnMin(cur);
     if(got(cur,'train')) yp.train++;
     if(waterCups(cur) >= 8) yp.water8++;
+    if(got(cur,'read')) yp.read++;
+    if(got(cur,'acct')) yp.acct++;
     cur = addDays(cur,1); guard++;
   }
   yp.max = yp.days * dayMax();
@@ -1378,13 +1494,20 @@ function viewYear(){
   h += '<div class="card"><div class="sec-t"><span>这一年到目前为止</span><b>完成度 '+wpct+'%</b></div>'
      + '<div class="pbar" style="height:9px"><i style="width:'+wpct+'%"></i></div>'
      + '<div class="stats" style="margin-top:14px">'
-     + '<div class="stat"><div class="k">累计学习</div><div class="v">'+r1(yp.mins/60)+' <small>小时</small></div><div class="g">'+yp.mins+' 分钟</div></div>'
-     + '<div class="stat"><div class="k">达标天数</div><div class="v">'+yp.pass+' <small>天</small></div><div class="g">占已记录的 '+Math.round(yp.pass/Math.max(1,yp.days)*100)+'%</div></div>'
-     + '<div class="stat"><div class="k">训练次数</div><div class="v">'+yp.train+' <small>次</small></div><div class="g">目标 2 次/周</div></div>'
-     + '<div class="stat"><div class="k">喝满 8 杯</div><div class="v">'+yp.water8+' <small>天</small></div><div class="g">占 '+Math.round(yp.water8/Math.max(1,yp.days)*100)+'%</div></div>'
-     + '<div class="stat"><div class="k">存钱</div><div class="v">'+saved+' <small>/ '+goal+'</small></div><div class="pbar"><i style="width:'+Math.min(100,Math.round(saved/goal*100))+'%"></i></div></div>'
-     + '<div class="stat"><div class="k">积分余额</div><div class="v">'+balance()+'</div><div class="g">累计赚得 '+totalEarned()+'</div></div>'
-     + '</div></div>';
+     + yearCardsSel().map(function(id){ return ycardHTML(id, yp, curW, saved, goal); }).join('')
+     + '</div>'
+     + '<div class="sec-t" style="margin-top:14px"><span style="font-size:12px;color:#8b93a2">卡片可增删</span>'
+     + '<button class="btn sm ghost" data-act="yc-edit">'+(ui.ycEdit?'收起':'编辑 / 增删')+'</button></div>'
+     + (ui.ycEdit ? ('<div class="tip" style="margin:0 0 10px">点一下加进来，再点一下去掉。</div>'
+        + '<div class="factlist" style="gap:8px;margin-bottom:0">'
+        + YEAR_CARD_POOL.map(function(p){
+            var on = yearCardsSel().indexOf(p.id) >= 0;
+            return '<button class="fact" data-act="yc-toggle" data-id="'+p.id+'" style="cursor:pointer;padding:7px 11px;font-size:12.5px;'
+              + 'border-color:'+(on?'#2f8f68':'#2a313c')+';background:'+(on?'rgba(95,211,154,.14)':'transparent')+';'
+              + 'color:'+(on?'#9fe0c0':'#7f8794')+'">'+(on?'✓ ':'＋ ')+p.name+'</button>';
+          }).join('')
+        + '</div>') : '')
+     + '</div>';
 
   /* 12 个月 */
   h += '<div class="card"><div class="sec-t"><span>12 个月的进度</span><b>按达标率排</b></div>';
@@ -1533,7 +1656,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v4 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v5 · 2026-12-22</div></div>';
 
   return h;
 }
@@ -2212,6 +2335,16 @@ app.addEventListener('click', function(e){
   if(act === 'carry-clear'){ delete S.carry[today()]; save(); render(); return; }
 
   if(act === 'items-edit'){ ui.itemsEdit = !ui.itemsEdit; render(); return; }
+  if(act === 'wkf-edit'){ ui.wkfEdit = !ui.wkfEdit; render(); return; }
+  if(act === 'wkf-toggle'){
+    toggleIn(weekFactsSel(), el.dataset.id);
+    save(); render(); return;
+  }
+  if(act === 'yc-edit'){ ui.ycEdit = !ui.ycEdit; render(); return; }
+  if(act === 'yc-toggle'){
+    toggleIn(yearCardsSel(), el.dataset.id);
+    save(); render(); return;
+  }
   if(act === 'nudge-now'){ eveNudge(true); return; }
   if(act === 'item-add'){
     var nw = { id:'c'+Date.now().toString(36)+Math.floor(Math.random()*99), name:'新打卡项', pts:1, tier:el.dataset.tier, icon:'⭐', desc:'' };
@@ -3041,6 +3174,7 @@ window.addEventListener('appinstalled', function(){ _installEvt = null; });
   dayOf(today());
   save();
   render();
+  try{ applyBrand(); }catch(e){}
   if(typeof loadPhotos === 'function'){
     loadPhotos(function(){ if(currentTab === 'journal') render(); });
   }
