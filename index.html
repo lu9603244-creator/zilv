@@ -1001,18 +1001,32 @@ function applyBrand(){
 /* =========================================================
    周总结 / 年度 指标卡：可自行增删
    ========================================================= */
-var WEEK_METRIC_POOL = [
-  { id:'pts',   name:'本周分数' },
-  { id:'learn', name:'学习分钟' },
-  { id:'pass',  name:'达标天数' },
-  { id:'water', name:'喝满 8 杯天数' },
-  { id:'train', name:'训练次数' },
-  { id:'wake',  name:'按时起床天数' },
-  { id:'sleep', name:'按时睡觉天数' },
-  { id:'read',  name:'阅读天数' },
-  { id:'acct',  name:'记账天数' },
-  { id:'med',   name:'吃药天数' }
-];
+/* 周报「总结指标」的可选项：固定几项 + 你打卡项自动生成的「天数」 */
+var WEEK_METRIC_BASE_IDS = ['pts','learn','pass','water','train','wake','sleep','read','acct','med'];
+function weekPool(){
+  var arr = [
+    { id:'pts',   name:'本周分数' },
+    { id:'learn', name:'学习分钟' },
+    { id:'pass',  name:'达标天数' },
+    { id:'water', name:'喝满 8 杯天数' },
+    { id:'train', name:'训练次数' },
+    { id:'wake',  name:'按时起床天数' },
+    { id:'sleep', name:'按时睡觉天数' },
+    { id:'read',  name:'阅读天数' },
+    { id:'acct',  name:'记账天数' },
+    { id:'med',   name:'吃药天数' }
+  ];
+  items().forEach(function(it){
+    if(WEEK_METRIC_BASE_IDS.indexOf(it.id) >= 0) return;
+    arr.push({ id:'it:'+it.id, name:it.name });
+  });
+  return arr;
+}
+function itemDaysFor(monday, iid){
+  var n = 0;
+  weekDays(monday).forEach(function(d){ if(got(d,iid)) n++; });
+  return n;
+}
 var WEEK_FACTS_DEFAULT = ['pts','learn','pass','water','train'];
 
 var YEAR_CARD_POOL = [
@@ -1048,6 +1062,8 @@ function ycardHTML(id, yp, curW, saved, goal){
 function weekFactsSel(){
   var s = S.settings;
   if(!s.weekFacts || !s.weekFacts.length) s.weekFacts = WEEK_FACTS_DEFAULT.slice();
+  var im = itemMap();
+  s.weekFacts = s.weekFacts.filter(function(id){ return id.indexOf('it:') !== 0 || !!im[id.slice(3)]; });
   return s.weekFacts;
 }
 function yearCardsSel(){
@@ -1059,7 +1075,7 @@ function toggleIn(arr, id){
   var i = arr.indexOf(id);
   if(i >= 0) arr.splice(i,1); else arr.push(id);
   /* 保持池子的固定顺序，避免每次勾选顺序乱跳 */
-  var pool = arr === weekFactsSel() ? WEEK_METRIC_POOL : YEAR_CARD_POOL;
+  var pool = arr === weekFactsSel() ? weekPool() : YEAR_CARD_POOL;
   var order = {};
   pool.forEach(function(p, idx){ order[p.id] = idx; });
   arr.sort(function(a,b){ return (order[a]||0)-(order[b]||0); });
@@ -1087,7 +1103,15 @@ function weekReview(monday){
     med:   '<span class="fact"><b>'+ws.med+'</b> 天吃药</span>'
   };
   var facts = [];
-  weekFactsSel().forEach(function(id){ if(fm[id]) facts.push(fm[id]); });
+  weekFactsSel().forEach(function(id){
+    if(fm[id]){ facts.push(fm[id]); return; }
+    if(id.indexOf('it:') === 0){
+      var iid = id.slice(3), im = itemMap()[iid];
+      if(!im) return;
+      var n = itemDaysFor(monday, iid);
+      facts.push('<span class="fact'+(n>0?' ok':'')+'">'+esc(im.name)+' <b>'+n+'</b>/7 天</span>');
+    }
+  });
 
   var ps = [];
 
@@ -1361,17 +1385,19 @@ function viewWeek(){
      + '<button class="btn sm ghost" data-act="wkf-edit">'+(ui.wkfEdit?'收起':'编辑 / 增删')+'</button></div>';
   if(ui.wkfEdit){
     var wsel = weekFactsSel();
-    h += '<div class="tip" style="margin:0 0 10px">点一下加进来，再点一下去掉。灰色＝当前不显示。</div>';
+    h += '<div class="tip" style="margin:0 0 10px">点一下加进来，再点一下去掉。灰色＝当前不显示。<br>下面带「打卡项」小标题的那几个，就是你「打卡项设置」里自己加的项目，跟着自动变。</div>';
     h += '<div class="factlist" style="gap:8px;margin-bottom:0">';
-    WEEK_METRIC_POOL.forEach(function(p){
+    var baseN = WEEK_METRIC_BASE_IDS.length;
+    weekPool().forEach(function(p, i){
       var on = wsel.indexOf(p.id) >= 0;
+      if(i === baseN) h += '<div style="flex-basis:100%;height:0"></div><div style="flex-basis:100%;font-size:11.5px;color:#7f8794;margin-top:2px">打卡项（自动）</div>';
       h += '<button class="fact" data-act="wkf-toggle" data-id="'+p.id+'" style="cursor:pointer;padding:7px 11px;font-size:12.5px;'
          + 'border-color:'+(on?'#2f8f68':'#2a313c')+';background:'+(on?'rgba(95,211,154,.14)':'transparent')+';'
-         + 'color:'+(on?'#9fe0c0':'#7f8794')+'">'+(on?'✓ ':'＋ ')+p.name+'</button>';
+         + 'color:'+(on?'#9fe0c0':'#7f8794')+'">'+(on?'✓ ':'＋ ')+esc(p.name)+'</button>';
     });
     h += '</div>';
   } else {
-    h += '<div class="tip" style="margin:0">上面「本周总结」那一排就是这里来的，现在显示 <b style="color:#e9edf4">'+weekFactsSel().length+'</b> 项。想加读书天数、记账天数，点「编辑 / 增删」。</div>';
+    h += '<div class="tip" style="margin:0">上面「本周总结」那一排就是这里来的，现在显示 <b style="color:#e9edf4">'+weekFactsSel().length+'</b> 项。你新加的打卡项会自动出现在选项里，点「编辑 / 增删」去勾。</div>';
   }
   h += '</div>';
 
@@ -1656,7 +1682,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v5 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v6 · 2026-12-22</div></div>';
 
   return h;
 }
