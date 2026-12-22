@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
 <title>自律 · 2026–2027</title>
 <script>
@@ -262,6 +262,16 @@ input[type=date]:focus,input[type=time]:focus{border-color:#3f4a5c}
 .done-card .r{font-size:12.5px;line-height:1.9;display:flex;justify-content:space-between;gap:10px}
 .done-card .r span:last-child{color:#8FAF9C;font-size:11px;flex:0 0 auto}
 .done-card .r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.done-card .tgr{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.95}
+.done-card .tgr b{font-weight:500;color:#E4EEE6;flex:0 0 auto;min-width:34px}
+.done-card .tgr b.ok{color:#9FE0C0}
+.done-card .tgr em{font-style:normal;color:#8FAF9C;font-size:11px;flex:0 0 auto}
+.done-card .tgr i{font-style:normal;color:#E8B98A;font-size:10.5px;flex:1;text-align:right;line-height:1.55;white-space:normal}
+.done-card .tgr i.ok{color:#7FBF9F}
+.jfb{margin-top:14px;border-left:3px solid #A8853F;padding-left:11px}
+.jfb .st{font-size:9.5px;letter-spacing:2.5px;color:#8A7752;margin-bottom:4px}
+.jfb p{font-size:12.5px;line-height:1.9;color:#4A3F2E;margin:0 0 9px}
+.jfb p:last-child{margin-bottom:0}
 .jnum{display:flex;gap:7px;margin:12px 0 4px}
 .jnum div{flex:1;background:rgba(120,95,55,.16);border-radius:8px;padding:7px 4px;text-align:center}
 .jnum b{display:block;font-size:18px;color:#2E2519;font-family:Georgia,serif}
@@ -278,7 +288,8 @@ input[type=date]:focus,input[type=time]:focus{border-color:#3f4a5c}
 .jnote{
   width:100%;margin-top:8px;background:transparent;border:0;border-top:1px dashed rgba(150,128,90,.5);
   color:#332A1F;font-family:inherit;font-size:13px;line-height:26px;padding:8px 0 0;
-  outline:none;resize:none;min-height:78px;
+  outline:none;resize:none;min-height:78px;overflow:hidden;display:block;
+  field-sizing:content;
   background-image:repeating-linear-gradient(transparent,transparent 25px,rgba(150,128,90,.28) 25px,rgba(150,128,90,.28) 26px);
   background-position:0 8px;
 }
@@ -1682,7 +1693,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v6 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v8 · 2026-12-22</div></div>';
 
   return h;
 }
@@ -1723,6 +1734,85 @@ function jMax(){
   return t;
 }
 
+/* ---------- 日页：打卡对照 + 不足/精进 ---------- */
+function dayCheckHTML(date){
+  var it = (S.days[date] && S.days[date].items) || {};
+  var c = waterCups(date);
+  var all = items();
+  var doneN = all.filter(function(x){ return it[x.id]; }).length;
+  var cDone = c >= 8;
+  var totalN = all.length + 1;
+  var gotN = doneN + (cDone ? 1 : 0);
+  var h = '<div class="done-card"><div class="h">今日打卡 '+gotN+'/'+totalN+' 项 · '+dayPts(date)+'/'+dayMax()+' 分</div>';
+  if(!all.length){ return h + '<div class="r"><span>还没有打卡项</span><span>—</span></div></div>'; }
+  TIERS.forEach(function(t){
+    var its = tierItems(t.id);
+    if(!its.length) return;
+    var dn = its.filter(function(x){ return it[x.id]; }).length;
+    var miss = its.filter(function(x){ return !it[x.id]; }).map(function(x){ return x.name; });
+    var full = dn === its.length;
+    var short2 = t.title.split(' · ')[0].replace('层','');
+    h += '<div class="tgr"><b'+(full?' class="ok"':'')+'>'+(full?'✓ ':'')+short2+'</b>'
+       + '<em>'+dn+'/'+its.length+'</em>'
+       + (miss.length ? '<i>缺 '+esc(miss.join('、'))+'</i>' : '<i class="ok">全守</i>')
+       + '</div>';
+  });
+  h += '<div class="tgr"><b'+(cDone?' class="ok"':'')+'>'+(cDone?'✓ ':'')+'喝水</b>'
+     + '<em>'+c+'/8</em>'
+     + (cDone ? '<i class="ok">喝满</i>' : '<i>缺 '+(8-c)+' 杯</i>')
+     + '</div>';
+  return h + '</div>';
+}
+
+function dayGapHTML(date){
+  var it = (S.days[date] && S.days[date].items) || {};
+  var c = waterCups(date);
+  var gaps = [], next = [];
+
+  var floorMiss = tierItems('floor').filter(function(x){ return !it[x.id]; });
+  if(floorMiss.length){
+    gaps.push('底盘差 '+floorMiss.map(function(x){ return x.name; }).join('、'));
+    next.push('睡前把'+floorMiss.map(function(x){ return '「'+x.name+'」'; }).join('')+'补掉，连续天数就不会断');
+  } else if(tierItems('floor').length){
+    gaps.push(''); /* 底盘守住，不写进不足 */
+  }
+
+  var mainItems = tierItems('main');
+  var mainMiss = mainItems.filter(function(x){ return !it[x.id]; });
+  if(mainMiss.length){
+    gaps.push('主力「'+mainMiss.map(function(x){ return x.name; }).join('、')+'」没做' + (it.learn25 ? '（只到了 25 分钟保底）' : ''));
+    next.push('明天 10:10 坐下开机，先做主力那一段，再谈别的');
+  }
+
+  var healthMiss = tierItems('health').filter(function(x){ return !it[x.id]; });
+  if(healthMiss.length){
+    gaps.push('作息差 '+healthMiss.map(function(x){ return x.name; }).join('、'));
+    next.push('作息是一次性的：今晚先把睡的那一项守住，明早自然起得来');
+  }
+
+  if(c < 8){
+    gaps.push('水只喝了 '+c+' 杯');
+    next.push('剩下 '+(8-c)+' 杯，下午每两小时一杯，别等晚上');
+  }
+
+  var bonusMiss = tierItems('bonus').filter(function(x){ return !it[x.id]; });
+  var clean = gaps.filter(Boolean).length === 0 && c >= 8;
+
+  if(clean){
+    gaps.push('');
+    next.push('明天不要加码，把今天同样的分量再走一遍就是最优解');
+  } else if(bonusMiss.length && !mainMiss.length && !floorMiss.length){
+    next.push('增益层剩 '+bonusMiss.map(function(x){ return x.name; }).join('、')+'，有余力再碰，不碰也不算欠账');
+  }
+
+  var g1 = gaps.filter(Boolean).join('；');
+  var g2 = next.join('；');
+  var h = '<div class="jfb">';
+  h += '<div class="st">不足</div><p>'+(g1 ? g1 + '。' : '这一天全部达成，没有缺口。')+'</p>';
+  h += '<div class="st">往哪精进</div><p>'+(g2 ? g2 + '。' : '维持现状，别加新任务。')+'</p>';
+  return h + '</div>';
+}
+
 /* ---------- 日页 ---------- */
 function dayPageHTML(date){
   var d = S.days[date];
@@ -1743,21 +1833,14 @@ function dayPageHTML(date){
      + '<div class="mon">'+(dt.getMonth()+1)+'月 · '+dt.getFullYear()+'</div></div></div>';
   h += '<div class="rule"></div>';
 
-  h += '<div class="done-card"><div class="h">今日完成</div>';
-  if(done.length || c > 0){
-    done.slice(0,5).forEach(function(x){
-      h += '<div class="r"><span>'+x.i+' '+esc(x.n)+'</span><span>+'+x.p+'</span></div>';
-    });
-    if(c > 0) h += '<div class="r"><span>💧 水 '+c+' / 8 杯</span><span>+'+waterPts(c)+'</span></div>';
-  } else {
-    h += '<div class="r"><span>这天没有打卡记录</span><span>—</span></div>';
-  }
-  h += '</div>';
+  h += dayCheckHTML(date);
 
   h += '<div class="jnum">'
      + '<div><b>'+pts+'</b><span>得分</span></div>'
      + '<div><b>'+min+'</b><span>学习分钟</span></div>'
      + '<div><b>'+c+'</b><span>杯水</span></div></div>';
+
+  h += dayGapHTML(date);
 
   var evs = sortEv(S.events[date] || []);
   var jsp = (typeof spansOn === 'function') ? spansOn(date) : [];
@@ -1788,7 +1871,7 @@ function dayPageHTML(date){
   }
 
   h += '<div class="jsec"><div class="st">今日复盘</div>';
-  h += rv.paras.slice(0,2).map(function(x){ return '<p>'+x+'</p>'; }).join('') || '<p>这天还没有可以复盘的内容。</p>';
+  h += rv.paras.map(function(x){ return '<p>'+x+'</p>'; }).join('') || '<p>这天还没有可以复盘的内容。</p>';
   h += '</div>';
 
   h += '<div class="adv">明天只改一件事：<b>'+esc(rv.advice)+'</b></div>';
@@ -1859,7 +1942,7 @@ function weekPageHTML(monday){
      + '<div><b>'+ws.train+'</b><span>训练</span></div></div>';
 
   h += '<div class="jsec"><div class="st">本周复盘</div>'
-     + rv.paras.slice(0,2).map(function(x){ return '<p>'+x+'</p>'; }).join('')
+     + rv.paras.map(function(x){ return '<p>'+x+'</p>'; }).join('')
      + '</div>';
   h += '<div class="adv">下周只改一件事：<b>'+esc(rv.advice)+'</b></div>';
 
@@ -2283,7 +2366,22 @@ function render(){
   document.querySelectorAll('#tabbar a').forEach(function(a){
     a.classList.toggle('on', a.dataset.tab === currentTab);
   });
+  growNotes();
 }
+
+/* 手记框跟着字数长高，不折叠、不用在里面滚 */
+function growNote(el){
+  if(!el) return;
+  el.style.height = 'auto';
+  var h = el.scrollHeight;
+  if(h > 0) el.style.height = (h + 2) + 'px';
+}
+function growNotes(){
+  var ns = document.querySelectorAll('.jnote');
+  for(var i = 0; i < ns.length; i++) growNote(ns[i]);
+}
+window.addEventListener('load', function(){ setTimeout(growNotes, 60); });
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ growNotes(); });
 function setTab(tab){
   currentTab = tab;
   if(location.hash !== '#'+tab) history.replaceState(null,'','#'+tab);
@@ -2663,7 +2761,7 @@ app.addEventListener('input', function(e){
   if(!b) return;
   if(b === 'note'){ dayOf(today()).note = el.value; save(); return; }
   if(b === 'interrupt'){ ui.interruptText = el.value; return; }
-  if(b === 'jnote'){ var jd = el.dataset.date; var dd = dayOf(jd); dd.note = el.value; save(); return; }
+  if(b === 'jnote'){ var jd = el.dataset.date; var dd = dayOf(jd); dd.note = el.value; save(); growNote(el); return; }
   if(b === 'log-new'){ ui.logText = el.value; return; }
   if(b === 'jump'){ if(el.value){ journalMode = journalMode; journalDate = jNorm(el.value); render(); } return; }
   if(b === 'pf-t'){ if(ui.planForm) ui.planForm.t = el.value; return; }
@@ -3215,6 +3313,18 @@ window.addEventListener('hashchange', function(){
     currentTab = hash; render();
   }
 });
+
+/* 关掉双指放大 / 双击放大：全屏应用固定比例，避免误缩放把版式挤乱 */
+(function(){
+  var stop = function(e){ if(e.cancelable) e.preventDefault(); };
+  document.addEventListener('gesturestart', stop, { passive:false });
+  document.addEventListener('gesturechange', stop, { passive:false });
+  document.addEventListener('gestureend', stop, { passive:false });
+  document.addEventListener('touchmove', function(e){
+    if(e.touches && e.touches.length > 1 && e.cancelable) e.preventDefault();
+  }, { passive:false });
+  document.addEventListener('dblclick', stop, { passive:false });
+})();
 </script>
 </body>
 </html>
