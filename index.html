@@ -27,8 +27,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="自律">
-<link rel="preconnect" href="https://miaoda.feishu.cn">
-<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap">
+<link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap"
+      media="print" onload="this.media='all'" onerror="this.media='all'">
 <style>
 :root{
   color-scheme:dark;
@@ -1805,7 +1806,7 @@ function viewPoints(){
         + '② Chrome 打开 <b>github.com/lu9603244-creator/zilv</b> → Add file → Upload files → 只选 index.html → 提交选「Commit directly to the main branch」<br>'
         + '③ 等 1 分钟，回到这里下拉刷新<br>'
         + '<span style="color:#8b93a2">图标和 manifest 没变时，只传 index.html 就够。数据存在手机本地，更新不会丢。</span></div>' : '')
-     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v12 · 2026-12-22</div></div>';
+     + '<div style="margin-top:12px;font-size:11.5px;color:#5f6673;letter-spacing:.5px">版本 v13 · 2026-12-23</div></div>';
 
   return h;
 }
@@ -3869,6 +3870,28 @@ function commitDragOrder(tier, ids){
   }
   document.addEventListener('pointerup', endDrag, { passive:true });
   document.addEventListener('pointercancel', function(){ if(st){ clearTimeout(st.timer); st = null; } }, { passive:true });
+})();
+
+/* 出错时给一句人话，而不是白屏 */
+(function(){
+  function show(msg){
+    try{
+      var d = document.getElementById('errBar');
+      if(!d){
+        d = document.createElement('div');
+        d.id = 'errBar';
+        d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#7a2b2b;color:#ffe9e9;'
+          + 'font-size:12px;line-height:1.6;padding:10px 12px;font-family:-apple-system,sans-serif';
+        document.body.appendChild(d);
+      }
+      d.textContent = '出错了：' + msg + '（截图发给豆包即可）';
+    }catch(e){}
+  }
+  window.addEventListener('error', function(e){
+    var m = (e && e.message) ? e.message : '未知错误';
+    if(/ResizeObserver|Script error/.test(m)) return;
+    show(m);
+  });
 })();
 
 /* 关掉双指放大 / 双击放大：全屏应用固定比例，避免误缩放把版式挤乱 */
